@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Card, Button, ButtonGroup, Form } from 'react-bootstrap';
 import MarkdownIt from 'markdown-it';
 import mk from '@vscode/markdown-it-katex';
@@ -35,6 +35,10 @@ export default function MessageNode({
 }) {
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState(msg.content);
+  
+  // Audio playback state
+  const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const audioRef = useRef(null);
 
   const saveEdit = async () => {
     window.dispatchEvent(new CustomEvent('save-message-edit', { 
@@ -56,6 +60,40 @@ export default function MessageNode({
         // Double check if element still exists
         if (btn) btn.innerText = 'Copy';
       }, 2000);
+    }
+  };
+
+  // Text-to-Speech function
+  const handleReadAloud = async () => {
+    if (isLoadingAudio) return;
+    setIsLoadingAudio(true);
+    
+    try {
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: msg.content })
+      });
+      
+      if (!res.ok) throw new Error("TTS Failed");
+      
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      
+      // Stop currently playing audio if it exists
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+      
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      audio.play();
+      
+    } catch (err) {
+      console.error(err);
+      alert("Failed to read message aloud.");
+    } finally {
+      setIsLoadingAudio(false);
     }
   };
 
@@ -94,6 +132,13 @@ export default function MessageNode({
       {!isEditing && (
         <Card.Footer className="bg-transparent border-0 d-flex justify-content-end gap-2 pt-0 pb-3">
           <ButtonGroup size="sm">
+            <Button 
+              variant="outline-secondary" 
+              onClick={handleReadAloud} 
+              disabled={isLoadingAudio}
+            >
+              {isLoadingAudio ? 'Loading...' : 'Read'}
+            </Button>
             <Button variant="outline-secondary" onClick={() => handleCopy(msg.content)}>Copy</Button>
             <Button variant="outline-secondary" onClick={() => setIsEditing(true)}>Edit</Button>
             <Button variant="outline-secondary" onClick={() => handleBranch(msg.id)}>Branch</Button>
