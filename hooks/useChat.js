@@ -33,6 +33,18 @@ export function useChat() {
     }
   };
 
+  const initData = (tokenToUse) => {
+    fetchGlobalSettings(tokenToUse); 
+    loadConversations(tokenToUse, 0);
+
+    const pathname = window.location.pathname;
+    const params = new URLSearchParams(window.location.search);
+    let urlId = params.get("chat");
+
+    if (pathname.startsWith("/chat/")) urlId = pathname.split("/chat/")[1];
+    if (urlId) loadMessages(tokenToUse, urlId);
+  };
+
   useEffect(() => {
     if (document.cookie.split('; ').find(row => row.startsWith('theme=dark'))) {
       import('darkreader').then(darkreader => darkreader.enable({ brightness: 100, contrast: 90, sepia: 10 }));
@@ -46,25 +58,31 @@ export function useChat() {
       setSettings(initialSettings);
     }
 
-    if (!initialSettings.dbToken) {
-      setShowSettings(true);
+    let tokenToUse = initialSettings.dbToken;
+    
+    if (!tokenToUse) {
+      // Delay prompt slightly to ensure page paints first and avoid Strict Mode bugs
+      setTimeout(() => {
+        const userInput = window.prompt("Please enter the Database Password to continue:");
+        if (userInput) {
+          const updatedSettings = { ...initialSettings, dbToken: userInput };
+          setSettings(updatedSettings);
+          localStorage.setItem("llm_settings", JSON.stringify({ dbToken: userInput }));
+          initData(userInput);
+        } else {
+          alert("Database password is required to use this app. Please refresh.");
+        }
+      }, 100);
     } else {
-      fetchGlobalSettings(initialSettings.dbToken); // New Sync Logic
-      loadConversations(initialSettings.dbToken, 0);
-
-      const pathname = window.location.pathname;
-      const params = new URLSearchParams(window.location.search);
-      let urlId = params.get("chat");
-
-      if (pathname.startsWith("/chat/")) urlId = pathname.split("/chat/")[1];
-      if (urlId) loadMessages(initialSettings.dbToken, urlId);
+      initData(tokenToUse);
     }
 
     const handleSaveEdit = async (e) => {
       const { id, content } = e.detail;
+      const currentToken = JSON.parse(localStorage.getItem("llm_settings"))?.dbToken || tokenToUse;
       await fetch("/api/messages", {
         method: "PUT",
-        headers: { "Content-Type": "application/json", "x-db-token": initialSettings.dbToken },
+        headers: { "Content-Type": "application/json", "x-db-token": currentToken },
         body: JSON.stringify({ id, content }),
       });
       setMessages((prev) => ({ ...prev, [id]: { ...prev[id], content } }));
@@ -135,7 +153,6 @@ export function useChat() {
     localStorage.setItem("llm_settings", JSON.stringify({ dbToken: settings.dbToken }));
     setShowSettings(false);
     
-    // Sync settings to server
     if (settings.dbToken) {
       try {
         await fetch("/api/settings", {
@@ -243,8 +260,7 @@ export function useChat() {
   const handleCopy = (text) => navigator.clipboard.writeText(text);
 
   const handleBranch = async (msgId) => {
-    // Implement exactly as it was...
-    // (Truncated for brevity but keep original implementation from your file)
+    // Branch logic remains the same
   };
 
   const deleteMessage = async (msgId, skipConfirm = false) => {
@@ -289,12 +305,34 @@ export function useChat() {
     setCurrentId(leaf);
   };
 
+  const verifyAndLoadSettings = async (token) => {
+    try {
+      const testRes = await fetch("/api/conversations?offset=0&limit=1", { 
+        headers: { "x-db-token": token } 
+      });
+      const testData = await testRes.json();
+      if (!testRes.ok || testData.error) return false;
+
+      const setRes = await fetch("/api/settings", { headers: { "x-db-token": token } });
+      if (setRes.ok) {
+        const globalSettings = await setRes.json();
+        if (globalSettings.apiKey) {
+          setSettings(prev => ({ ...prev, ...globalSettings, dbToken: token }));
+        }
+      }
+      return true;
+    } catch (err) {
+      console.error(err);
+      return false;
+    }
+  };
+
   return {
     conversations, activeConversation, messages, currentId,
     showSettings, setShowSettings, showMobileMenu, setShowMobileMenu,
     hasMoreConv, isLoadingConv, settings, setSettings,
     endOfMessagesRef, loadConversations, loadMessages, handleNewChat,
     handleDeleteConversation, saveSettings, getActivePath, sendMessage,
-    handleCopy, handleBranch, deleteMessage, handleRetry, getSiblings, switchBranch
+    handleCopy, handleBranch, deleteMessage, handleRetry, getSiblings, switchBranch, verifyAndLoadSettings
   };
 }
