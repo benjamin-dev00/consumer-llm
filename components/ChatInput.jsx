@@ -17,10 +17,14 @@ export default function ChatInput({ onSend }) {
   const sourceRef = useRef(null);
   const streamRef = useRef(null);
 
+  // === FIX: Memory for text that was already in the input box before recording started ===
+  const baseTextRef = useRef(""); 
+
   const submitMessage = () => {
     if (!input.trim()) return;
     onSend(input);
     setInput("");
+    baseTextRef.current = ""; // Clear memory after sending
     if (textareaRef.current) textareaRef.current.style.height = "auto";
   };
 
@@ -35,12 +39,14 @@ export default function ChatInput({ onSend }) {
   const startRecording = async (e) => {
     e.preventDefault();
     try {
+      // Remember what is already typed in the box before we start speaking
+      baseTextRef.current = input; 
+
       streamRef.current = await navigator.mediaDevices.getUserMedia({ audio: true });
       
-      // Connect to your WebSocket server (adjust URL/port as needed)
-      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      // If you are running the custom WS server on port 3001:
-      wsRef.current = new WebSocket(`${proto}://${location.hostname}:3001`);
+      // === FIX: Use Environment Variable for Vercel -> Render connection ===
+      const wsUrl = process.env.NEXT_PUBLIC_WS_URL || `ws://${location.hostname}:3001`;
+      wsRef.current = new WebSocket(wsUrl);
       wsRef.current.binaryType = 'arraybuffer';
 
       wsRef.current.onopen = () => {
@@ -51,9 +57,8 @@ export default function ChatInput({ onSend }) {
       wsRef.current.onmessage = (event) => {
         const data = JSON.parse(event.data);
         if (data.text !== undefined) {
-          // You can append it instantly or replace it. 
-          // For continuous streaming, Volcengine might send intermediate results.
-          setInput(prev => prev + data.text); 
+          // === FIX: Replace the stream instead of infinitely adding to it ===
+          setInput(baseTextRef.current + data.text); 
         } else if (data.error) {
           console.error("ASR Error:", data.error);
         }
@@ -119,6 +124,12 @@ export default function ChatInput({ onSend }) {
         }
         setIsProcessing(false);
         setStatusText("");
+        
+        // Update base text so if we record AGAIN without sending, it appends properly
+        // Note: Since setInput is async, we grab the latest text value from the DOM directly or rely on the next onChange
+        if (textareaRef.current) {
+          baseTextRef.current = textareaRef.current.value;
+        }
       }, 1500);
     } else {
       setIsProcessing(false);
@@ -149,6 +160,8 @@ export default function ChatInput({ onSend }) {
         value={input}
         onChange={(e) => {
           setInput(e.target.value);
+          // === FIX: Update memory when user types manually ===
+          baseTextRef.current = e.target.value; 
           e.target.style.height = "auto";
           e.target.style.height = `${e.target.scrollHeight}px`;
         }}
