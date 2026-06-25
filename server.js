@@ -10,7 +10,7 @@ const zlib = require('zlib');
 const API_KEY = process.env.DOUBAO_SPEECH_TO_TXT_API; 
 const RESOURCE_ID = "volc.seedasr.sauc.duration";
 const WS_URL = "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async";
-const PORT = 3001; // Next.js runs on 3000, so we use 3001 for the WebSocket server
+const PORT = process.env.PORT || 3001; 
 // ==============
 
 function generateHeader(messageType, specificFlags, serialization, compression) {
