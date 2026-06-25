@@ -6,10 +6,16 @@ export default function ChatInput({ onSend }) {
   const [input, setInput] = useState("");
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [statusText, setStatusText] = useState("");
   
   const textareaRef = useRef(null);
-  const mediaRecorderRef = useRef(null);
-  const audioChunksRef = useRef([]);
+  
+  // Refs for Web Audio & WebSocket
+  const wsRef = useRef(null);
+  const audioContextRef = useRef(null);
+  const processorRef = useRef(null);
+  const sourceRef = useRef(null);
+  const streamRef = useRef(null);
 
   const submitMessage = () => {
     if (!input.trim()) return;
@@ -25,59 +31,97 @@ export default function ChatInput({ onSend }) {
     }
   };
 
-  // --- Voice Recording Logic ---
+  // --- Real-time Voice Streaming Logic ---
   const startRecording = async (e) => {
     e.preventDefault();
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        mediaRecorderRef.current = new MediaRecorder(stream);
-        audioChunksRef.current = [];
+    try {
+      streamRef.current = await navigator.mediaDevices.getUserMedia({ audio: true });
+      
+      // Connect to your WebSocket server (adjust URL/port as needed)
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      // If you are running the custom WS server on port 3001:
+      wsRef.current = new WebSocket(`${proto}://${location.hostname}:3001`);
+      wsRef.current.binaryType = 'arraybuffer';
 
-        mediaRecorderRef.current.ondataavailable = (event) => {
-          if (event.data.size > 0) {
-            audioChunksRef.current.push(event.data);
-          }
-        };
-
-        mediaRecorderRef.current.onstop = async () => {
-          setIsProcessing(true);
-          const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-          const formData = new FormData();
-          formData.append('audio', audioBlob);
-
-          try {
-            const res = await fetch('/api/asr', {
-              method: 'POST',
-              body: formData
-            });
-            const data = await res.json();
-            if (data.text) {
-              setInput((prev) => prev + data.text); // Append recognized text to input box
-            }
-          } catch (err) {
-            console.error("ASR Failed", err);
-          } finally {
-            setIsProcessing(false);
-          }
-          
-          // Clean up stream tracks
-          stream.getTracks().forEach(track => track.stop());
-        };
-
-        mediaRecorderRef.current.start();
+      wsRef.current.onopen = () => {
         setIsRecording(true);
-      } catch (err) {
-        console.error("Microphone access denied", err);
-      }
+        setStatusText("Listening...");
+      };
+
+      wsRef.current.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        if (data.text !== undefined) {
+          // You can append it instantly or replace it. 
+          // For continuous streaming, Volcengine might send intermediate results.
+          setInput(prev => prev + data.text); 
+        } else if (data.error) {
+          console.error("ASR Error:", data.error);
+        }
+      };
+
+      wsRef.current.onerror = (err) => {
+        console.error("WebSocket error:", err);
+      };
+
+      // Set up Web Audio API to capture raw PCM
+      audioContextRef.current = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+      sourceRef.current = audioContextRef.current.createMediaStreamSource(streamRef.current);
+      processorRef.current = audioContextRef.current.createScriptProcessor(4096, 1, 1);
+
+      processorRef.current.onaudioprocess = (e) => {
+        const inputBuffer = e.inputBuffer.getChannelData(0);
+        const pcm16 = new Int16Array(inputBuffer.length);
+        for (let i = 0; i < inputBuffer.length; i++) {
+          let s = Math.max(-1, Math.min(1, inputBuffer[i]));
+          pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+        }
+        
+        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+          wsRef.current.send(pcm16.buffer);
+        }
+      };
+
+      sourceRef.current.connect(processorRef.current);
+      processorRef.current.connect(audioContextRef.current.destination);
+
+    } catch (err) {
+      console.error("Microphone access denied or setup failed:", err);
     }
   };
 
   const stopRecording = (e) => {
     e.preventDefault();
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop();
-      setIsRecording(false);
+    if (!isRecording) return;
+    
+    setIsRecording(false);
+    setStatusText("Processing...");
+    setIsProcessing(true);
+
+    // Stop audio capture
+    if (processorRef.current) {
+      processorRef.current.disconnect();
+      processorRef.current.onaudioprocess = null;
+    }
+    if (sourceRef.current) sourceRef.current.disconnect();
+    if (audioContextRef.current) audioContextRef.current.close();
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+    }
+
+    // Send STOP signal to backend to get the final chunk processed
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send('STOP');
+      
+      // Allow a brief moment for final text to arrive before closing
+      setTimeout(() => {
+        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+          wsRef.current.close();
+        }
+        setIsProcessing(false);
+        setStatusText("");
+      }, 1500);
+    } else {
+      setIsProcessing(false);
     }
   };
 
@@ -89,7 +133,7 @@ export default function ChatInput({ onSend }) {
         onMouseUp={stopRecording}
         onTouchStart={startRecording}
         onTouchEnd={stopRecording}
-        disabled={isProcessing}
+        disabled={isProcessing && !isRecording}
         className="px-3"
       >
         {isProcessing ? <Spinner size="sm" /> : (isRecording ? "Listening..." : "🎤")}
@@ -109,7 +153,7 @@ export default function ChatInput({ onSend }) {
           e.target.style.height = `${e.target.scrollHeight}px`;
         }}
         onKeyDown={handleKeyDown}
-        placeholder={isRecording ? "Release to transcribe..." : "Type or hold 🎤 to speak..."}
+        placeholder={isRecording ? statusText : "Type or hold 🎤 to speak..."}
         disabled={isRecording || isProcessing}
       />
       <Button variant="primary" className="px-3 px-md-4 fw-bold" onClick={submitMessage}>

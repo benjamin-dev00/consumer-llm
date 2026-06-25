@@ -24,11 +24,13 @@ export async function POST(req) {
     const audioFile = formData.get('audio');
     
     if (!audioFile) {
+      console.error("DEBUG: No audio file found in form data.");
       return NextResponse.json({ error: 'No audio provided' }, { status: 400 });
     }
 
     const arrayBuffer = await audioFile.arrayBuffer();
     const audioData = Buffer.from(arrayBuffer);
+    console.log(`DEBUG: Received audio file. Size: ${audioData.length} bytes`);
 
     return new Promise((resolve) => {
       let finalResult = "";
@@ -40,14 +42,16 @@ export async function POST(req) {
         "X-Api-Sequence": "-1"
       };
 
+      console.log("DEBUG: Connecting to WebSocket with headers:", headers);
       const ws = new WebSocket(WS_URL, { headers });
 
       ws.on('open', () => {
+        console.log("DEBUG: WebSocket Connection Opened.");
         // 1. Send Full Client Request
         const reqJson = {
           user: { uid: "user_123" },
           audio: {
-            format: "webm", // Browsers usually record in webm
+            format: "webm", 
             codec: "raw",
             rate: 16000,
             bits: 16,
@@ -67,6 +71,7 @@ export async function POST(req) {
         payloadSize.writeUInt32BE(reqGzip.length, 0);
         
         ws.send(Buffer.concat([header, payloadSize, reqGzip]));
+        console.log("DEBUG: Sent configuration payload.");
 
         // 2. Send Audio Data
         const chunkSize = 3200;
@@ -84,6 +89,7 @@ export async function POST(req) {
           
           ws.send(Buffer.concat([audioHeader, audioPayloadSize, chunkGzip]));
         }
+        console.log("DEBUG: Sent all audio chunks.");
       });
 
       ws.on('message', (message) => {
@@ -92,12 +98,6 @@ export async function POST(req) {
         const header = message.subarray(0, 4);
         const messageType = header[1] >> 4;
         
-        if (messageType === 15) {
-          resolve(NextResponse.json({ error: 'ASR Error' }, { status: 500 }));
-          ws.close();
-          return;
-        }
-
         const payloadSize = message.readUInt32BE(8);
         let payload = message.subarray(12, 12 + payloadSize);
         
@@ -106,24 +106,38 @@ export async function POST(req) {
           payload = zlib.gunzipSync(payload);
         }
         
+        // messageType 15 means Volcengine API returned an Error
+        if (messageType === 15) {
+          console.error("DEBUG: Volcengine ASR API returned an Error:", payload.toString('utf-8'));
+          resolve(NextResponse.json({ error: 'ASR Error', details: payload.toString('utf-8') }, { status: 500 }));
+          ws.close();
+          return;
+        }
+        
         try {
           const res = JSON.parse(payload.toString('utf-8'));
+          console.log("DEBUG: Received Response:", res);
           if (res.result && res.result.text) {
             finalResult = res.result.text;
           }
-        } catch (e) {}
+        } catch (e) {
+          console.error("DEBUG: Failed to parse incoming WebSocket message:", e);
+        }
       });
 
       ws.on('close', () => {
+        console.log("DEBUG: WebSocket Connection Closed. Final Result:", finalResult);
         resolve(NextResponse.json({ text: finalResult }));
       });
 
-      ws.on('error', () => {
-        resolve(NextResponse.json({ error: 'WebSocket Error' }, { status: 500 }));
+      ws.on('error', (error) => {
+        console.error("DEBUG: WebSocket emitted an error event:", error);
+        resolve(NextResponse.json({ error: 'WebSocket Error', details: error.message }, { status: 500 }));
       });
     });
 
   } catch (error) {
+    console.error("DEBUG: Top-level Try-Catch caught an error:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
