@@ -26,7 +26,7 @@ export function useChat() {
       const res = await fetch("/api/settings", { headers: { "x-db-token": token } });
       if (res.ok) {
         const globalSettings = await res.json();
-        setSettings(prev => ({ ...prev, ...globalSettings }));
+        setSettings((prev) => ({ ...prev, ...globalSettings }));
       }
     } catch (err) {
       console.error("Failed to load global settings:", err);
@@ -34,7 +34,7 @@ export function useChat() {
   };
 
   const initData = (tokenToUse) => {
-    fetchGlobalSettings(tokenToUse); 
+    fetchGlobalSettings(tokenToUse);
     loadConversations(tokenToUse, 0);
 
     const pathname = window.location.pathname;
@@ -45,9 +45,40 @@ export function useChat() {
     if (urlId) loadMessages(tokenToUse, urlId);
   };
 
+  const verifyAndLoadSettings = async (token) => {
+    try {
+      const testRes = await fetch("/api/conversations?offset=0&limit=1", {
+        headers: { "x-db-token": token },
+      });
+
+      // Explicitly a wrong password
+      if (testRes.status === 401) return false;
+
+      // Other non-OK (server error, etc.) — treat as a non-password problem
+      if (!testRes.ok) {
+        console.error("Server error during verification:", testRes.status);
+        alert("验证密码时发生服务器错误。请稍后再试。");
+        return true; // avoid looping the prompt on a server issue
+      }
+
+      const setRes = await fetch("/api/settings", { headers: { "x-db-token": token } });
+      if (setRes.ok) {
+        const globalSettings = await setRes.json();
+        if (globalSettings.apiKey) {
+          setSettings((prev) => ({ ...prev, ...globalSettings, dbToken: token }));
+        }
+      }
+      return true;
+    } catch (err) {
+      console.error("Network error (not a password problem):", err);
+      alert("网络错误。请检查您的连接并刷新。");
+      return true; // don't loop the password prompt on a network blip
+    }
+  };
+
   useEffect(() => {
-    if (document.cookie.split('; ').find(row => row.startsWith('theme=dark'))) {
-      import('darkreader').then(darkreader => darkreader.enable({ brightness: 100, contrast: 90, sepia: 10 }));
+    if (document.cookie.split("; ").find((row) => row.startsWith("theme=dark"))) {
+      import("darkreader").then((darkreader) => darkreader.enable({ brightness: 100, contrast: 90, sepia: 10 }));
     }
 
     const saved = localStorage.getItem("llm_settings");
@@ -58,23 +89,45 @@ export function useChat() {
       setSettings(initialSettings);
     }
 
-    let tokenToUse = initialSettings.dbToken;
-    
+    // Loops until a valid password is entered (or the user cancels).
+    const promptForPassword = async (isRetry = false) => {
+      const message = isRetry ? "应用密码无效。请重试：" : "请输入应用密码以继续：";
+
+      const userInput = window.prompt(message);
+
+      // User cancelled or entered nothing → just re-prompt
+      if (!userInput) {
+        return promptForPassword(false);
+      }
+
+      const isValid = await verifyAndLoadSettings(userInput);
+      if (isValid) {
+        const updatedSettings = { ...initialSettings, dbToken: userInput };
+        setSettings(updatedSettings);
+        localStorage.setItem("llm_settings", JSON.stringify({ dbToken: userInput }));
+        initData(userInput);
+      } else {
+        return promptForPassword(true);
+      }
+    };
+
+    const tokenToUse = initialSettings.dbToken;
+
     if (!tokenToUse) {
-      // Delay prompt slightly to ensure page paints first and avoid Strict Mode bugs
-      setTimeout(() => {
-        const userInput = window.prompt("Please enter the Database Password to continue:");
-        if (userInput) {
-          const updatedSettings = { ...initialSettings, dbToken: userInput };
-          setSettings(updatedSettings);
-          localStorage.setItem("llm_settings", JSON.stringify({ dbToken: userInput }));
-          initData(userInput);
-        } else {
-          alert("Database password is required to use this app. Please refresh.");
-        }
-      }, 100);
+      // No saved password → prompt fresh
+      setTimeout(() => promptForPassword(false), 100);
     } else {
-      initData(tokenToUse);
+      // Have a saved password → verify it
+      verifyAndLoadSettings(tokenToUse).then((isValid) => {
+        if (!isValid) {
+          // Saved password is wrong → clear it and re-prompt
+          localStorage.removeItem("llm_settings");
+          alert("您保存的应用密码无效。请重新输入。");
+          promptForPassword(false);
+        } else {
+          initData(tokenToUse);
+        }
+      });
     }
 
     const handleSaveEdit = async (e) => {
@@ -87,7 +140,7 @@ export function useChat() {
       });
       setMessages((prev) => ({ ...prev, [id]: { ...prev[id], content } }));
     };
-    
+
     window.addEventListener("save-message-edit", handleSaveEdit);
     return () => window.removeEventListener("save-message-edit", handleSaveEdit);
   }, []);
@@ -106,7 +159,7 @@ export function useChat() {
       .then((r) => r.json())
       .then((data) => {
         if (!data.error) {
-          setConversations(prev => offset === 0 ? data : [...prev, ...data]);
+          setConversations((prev) => (offset === 0 ? data : [...prev, ...data]));
           setHasMoreConv(data.length === 10);
         }
       })
@@ -121,7 +174,10 @@ export function useChat() {
         if (!data || data.error) return;
         const msgMap = {};
         let lastId = null;
-        data.forEach((m) => { msgMap[m.id] = m; lastId = m.id; });
+        data.forEach((m) => {
+          msgMap[m.id] = m;
+          lastId = m.id;
+        });
         setMessages(msgMap);
         setCurrentId(lastId);
         setActiveConversation(convId);
@@ -139,7 +195,7 @@ export function useChat() {
 
   const handleDeleteConversation = async (e, id) => {
     e.stopPropagation();
-    if (!confirm("Delete this entire conversation?")) return;
+    if (!confirm("确定要删除整个对话吗？")) return;
     await fetch("/api/conversations", {
       method: "DELETE",
       headers: { "Content-Type": "application/json", "x-db-token": settings.dbToken },
@@ -152,7 +208,7 @@ export function useChat() {
   const saveSettings = async () => {
     localStorage.setItem("llm_settings", JSON.stringify({ dbToken: settings.dbToken }));
     setShowSettings(false);
-    
+
     if (settings.dbToken) {
       try {
         await fetch("/api/settings", {
@@ -186,7 +242,7 @@ export function useChat() {
 
   const sendMessage = async (text = null, parentOverride = null, isBotRetry = false) => {
     if ((!text?.trim() && !isBotRetry) || !settings.apiKey || !settings.dbToken) {
-      if (!settings.dbToken || !settings.apiKey) alert("Configure Database Token & API Key.");
+      if (!settings.dbToken || !settings.apiKey) alert("请配置应用密码和 API Key。");
       return;
     }
 
@@ -205,7 +261,7 @@ export function useChat() {
     setMessages(newMsgs);
     setCurrentId(botMsgId);
 
-    const title = content ? content.substring(0, 30) + (content.length > 30 ? "..." : "") : "New Chat";
+    const title = content ? content.substring(0, 30) + (content.length > 30 ? "..." : "") : "新对话";
     if (isNewConv) {
       setActiveConversation(convId);
       setConversations((prev) => [{ id: convId, title }, ...prev]);
@@ -232,13 +288,17 @@ export function useChat() {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-db-token": settings.dbToken },
         body: JSON.stringify({
-          messages: path, userMsgId: isBotRetry ? null : userMsgId,
-          botMsgId, parentId, conversationId: convId,
-          apiKey: settings.apiKey, model: settings.model,
+          messages: path,
+          userMsgId: isBotRetry ? null : userMsgId,
+          botMsgId,
+          parentId,
+          conversationId: convId,
+          apiKey: settings.apiKey,
+          model: settings.model,
         }),
       });
 
-      if (!response.ok) throw new Error(`Server returned status ${response.status}`);
+      if (!response.ok) throw new Error(`服务器返回状态 ${response.status}`);
 
       const source = new EventSource(`/api/chatstream?id=${botMsgId}&dbToken=${encodeURIComponent(settings.dbToken)}`);
       source.onmessage = (e) => {
@@ -248,12 +308,12 @@ export function useChat() {
       source.onerror = () => {
         source.close();
         setMessages((prev) => {
-          if (!prev[botMsgId]?.content) return { ...prev, [botMsgId]: { ...prev[botMsgId], content: `⚠️ **Network Error**` } };
+          if (!prev[botMsgId]?.content) return { ...prev, [botMsgId]: { ...prev[botMsgId], content: `⚠️ **网络错误**` } };
           return { ...prev };
         });
       };
     } catch (error) {
-      setMessages((prev) => ({ ...prev, [botMsgId]: { ...prev[botMsgId], content: `⚠️ **Error:** \`${error.message}\`` } }));
+      setMessages((prev) => ({ ...prev, [botMsgId]: { ...prev[botMsgId], content: `⚠️ **错误：** \`${error.message}\`` } }));
     }
   };
 
@@ -264,7 +324,7 @@ export function useChat() {
   };
 
   const deleteMessage = async (msgId, skipConfirm = false) => {
-    if (!skipConfirm && !confirm("Delete this message?")) return false;
+    if (!skipConfirm && !confirm("确定要删除此消息吗？")) return false;
     const msgToDelete = messages[msgId];
     const parentId = msgToDelete ? msgToDelete.parent_id : null;
 
@@ -277,7 +337,9 @@ export function useChat() {
     } catch (error) {}
 
     const newMsgs = { ...messages };
-    Object.values(newMsgs).forEach((m) => { if (m.parent_id === msgId) m.parent_id = parentId; });
+    Object.values(newMsgs).forEach((m) => {
+      if (m.parent_id === msgId) m.parent_id = parentId;
+    });
     delete newMsgs[msgId];
     setMessages(newMsgs);
     if (currentId === msgId) setCurrentId(parentId);
@@ -297,42 +359,43 @@ export function useChat() {
   };
 
   const switchBranch = (siblingId) => {
-    let leaf = siblingId, found = true;
+    let leaf = siblingId,
+      found = true;
     while (found) {
       const child = Object.values(messages).find((m) => m.parent_id === leaf);
-      if (child) leaf = child.id; else found = false;
+      if (child) leaf = child.id;
+      else found = false;
     }
     setCurrentId(leaf);
   };
 
-  const verifyAndLoadSettings = async (token) => {
-    try {
-      const testRes = await fetch("/api/conversations?offset=0&limit=1", { 
-        headers: { "x-db-token": token } 
-      });
-      const testData = await testRes.json();
-      if (!testRes.ok || testData.error) return false;
-
-      const setRes = await fetch("/api/settings", { headers: { "x-db-token": token } });
-      if (setRes.ok) {
-        const globalSettings = await setRes.json();
-        if (globalSettings.apiKey) {
-          setSettings(prev => ({ ...prev, ...globalSettings, dbToken: token }));
-        }
-      }
-      return true;
-    } catch (err) {
-      console.error(err);
-      return false;
-    }
-  };
-
   return {
-    conversations, activeConversation, messages, currentId,
-    showSettings, setShowSettings, showMobileMenu, setShowMobileMenu,
-    hasMoreConv, isLoadingConv, settings, setSettings,
-    endOfMessagesRef, loadConversations, loadMessages, handleNewChat,
-    handleDeleteConversation, saveSettings, getActivePath, sendMessage,
-    handleCopy, handleBranch, deleteMessage, handleRetry, getSiblings, switchBranch, verifyAndLoadSettings
+    conversations,
+    activeConversation,
+    messages,
+    currentId,
+    showSettings,
+    setShowSettings,
+    showMobileMenu,
+    setShowMobileMenu,
+    hasMoreConv,
+    isLoadingConv,
+    settings,
+    setSettings,
+    endOfMessagesRef,
+    loadConversations,
+    loadMessages,
+    handleNewChat,
+    handleDeleteConversation,
+    saveSettings,
+    getActivePath,
+    sendMessage,
+    handleCopy,
+    handleBranch,
+    deleteMessage,
+    handleRetry,
+    getSiblings,
+    switchBranch,
+    verifyAndLoadSettings,
   };
 }

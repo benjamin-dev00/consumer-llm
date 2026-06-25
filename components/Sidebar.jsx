@@ -27,7 +27,7 @@ export default function Sidebar({
     <div className="d-flex flex-column h-100 bg-dark text-light border-end border-secondary">
       <div className="p-3 border-bottom border-secondary">
         <Button variant="outline-light" className="w-100 fw-bold" onClick={handleNewChat}>
-          + New Chat
+          + 新建对话
         </Button>
       </div>
       
@@ -59,14 +59,14 @@ export default function Sidebar({
         {/* Loading Spinner / Text indicator */}
         {isLoading && (
           <div className="text-center p-3 text-secondary">
-            <small>Loading...</small>
+            <small>加载中...</small>
           </div>
         )}
       </div>
       
       <div className="p-3 border-top border-secondary">
         <Button variant="dark" className="w-100 text-start" onClick={() => setShowSettings(true)}>
-          ⚙ Settings
+          ⚙ 设置
         </Button>
       </div>
     </div>

@@ -36,10 +36,10 @@ export default function ChatInput({ onSend }) {
           e.target.style.height = `${e.target.scrollHeight}px`;
         }}
         onKeyDown={handleKeyDown}
-        placeholder="Type a message... (Enter to send, Shift+Enter for newline)"
+        placeholder="输入消息... (按 Enter 发送，Shift+Enter 换行)"
       />
       <Button variant="primary" className="px-3 px-md-4 fw-bold" onClick={submitMessage}>
-        Send
+        发送
       </Button>
     </InputGroup>
   );
