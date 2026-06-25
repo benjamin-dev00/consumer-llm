@@ -17,7 +17,7 @@ export default function ChatInput({ onSend }) {
   const sourceRef = useRef(null);
   const streamRef = useRef(null);
 
-  // === FIX: Memory for text that was already in the input box before recording started ===
+  // Memory for text that was already in the input box before recording started
   const baseTextRef = useRef(""); 
 
   const submitMessage = () => {
@@ -36,28 +36,24 @@ export default function ChatInput({ onSend }) {
   };
 
   // --- Real-time Voice Streaming Logic ---
-  const startRecording = async (e) => {
-    e.preventDefault();
+  const startRecording = async () => {
     try {
-      // Remember what is already typed in the box before we start speaking
       baseTextRef.current = input; 
 
       streamRef.current = await navigator.mediaDevices.getUserMedia({ audio: true });
       
-      // === FIX: Use Environment Variable for Vercel -> Render connection ===
       const wsUrl = process.env.NEXT_PUBLIC_WS_URL || `ws://${location.hostname}:3001`;
       wsRef.current = new WebSocket(wsUrl);
       wsRef.current.binaryType = 'arraybuffer';
 
       wsRef.current.onopen = () => {
         setIsRecording(true);
-        setStatusText("Listening...");
+        setStatusText("正在聆听...");
       };
 
       wsRef.current.onmessage = (event) => {
         const data = JSON.parse(event.data);
         if (data.text !== undefined) {
-          // === FIX: Replace the stream instead of infinitely adding to it ===
           setInput(baseTextRef.current + data.text); 
         } else if (data.error) {
           console.error("ASR Error:", data.error);
@@ -94,12 +90,11 @@ export default function ChatInput({ onSend }) {
     }
   };
 
-  const stopRecording = (e) => {
-    e.preventDefault();
+  const stopRecording = () => {
     if (!isRecording) return;
     
     setIsRecording(false);
-    setStatusText("Processing...");
+    setStatusText("处理中...");
     setIsProcessing(true);
 
     // Stop audio capture
@@ -125,8 +120,6 @@ export default function ChatInput({ onSend }) {
         setIsProcessing(false);
         setStatusText("");
         
-        // Update base text so if we record AGAIN without sending, it appends properly
-        // Note: Since setInput is async, we grab the latest text value from the DOM directly or rely on the next onChange
         if (textareaRef.current) {
           baseTextRef.current = textareaRef.current.value;
         }
@@ -136,18 +129,24 @@ export default function ChatInput({ onSend }) {
     }
   };
 
+  const toggleRecording = (e) => {
+    e.preventDefault();
+    if (isRecording) {
+      stopRecording();
+    } else {
+      startRecording();
+    }
+  };
+
   return (
     <InputGroup>
       <Button 
         variant={isRecording ? "danger" : "secondary"}
-        onMouseDown={startRecording}
-        onMouseUp={stopRecording}
-        onTouchStart={startRecording}
-        onTouchEnd={stopRecording}
+        onClick={toggleRecording}
         disabled={isProcessing && !isRecording}
         className="px-3"
       >
-        {isProcessing ? <Spinner size="sm" /> : (isRecording ? "Listening..." : "🎤")}
+        {isProcessing ? <Spinner size="sm" /> : (isRecording ? "⏹ 停止" : "🎤")}
       </Button>
 
       <Form.Control
@@ -160,13 +159,12 @@ export default function ChatInput({ onSend }) {
         value={input}
         onChange={(e) => {
           setInput(e.target.value);
-          // === FIX: Update memory when user types manually ===
           baseTextRef.current = e.target.value; 
           e.target.style.height = "auto";
           e.target.style.height = `${e.target.scrollHeight}px`;
         }}
         onKeyDown={handleKeyDown}
-        placeholder={isRecording ? statusText : "Type or hold 🎤 to speak..."}
+        placeholder={isRecording ? statusText : "输入消息，或点击 🎤 说话..."}
         disabled={isRecording || isProcessing}
       />
       <Button variant="primary" className="px-3 px-md-4 fw-bold" onClick={submitMessage}>
