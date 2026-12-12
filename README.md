@@ -27,6 +27,8 @@ npm run dev
 
 密码和令牌不能使用 `NEXT_PUBLIC_` 前缀，不要写入仓库。登录入口建议配合 Vercel Firewall 的速率限制，防止密码猜测；应用本身不依赖内存限流。查询响应采用 `private, no-store`，避免共享 CDN 泄漏受保护资料。
 
+本次初始化使用的本地写令牌有效期为 1 天。到期后，在 Turso 生成新的 Read & Write 令牌，只更新本地 `.env.local` 的 `TURSO_WRITE_TOKEN` 即可再次同步；线上只读令牌不受影响，也不需要重新部署。环境变量文件已被 Git 忽略。
+
 ## 复用现有 Vercel 项目
 
 仓库：benjamin-dev00/consumer-llm；域名：https://1.muyikun.org 。
@@ -87,6 +89,9 @@ npm run data:sync -- data/demo.json --replace
 ```sh
 npm test
 npm run build
+# 启动本地生产服务后，验证登录、连续查询及分页：
+# npm run start
+node --env-file=.env.local scripts/smoke.mjs
 ```
 
 测试使用本地内存 SQLite，仅用于验证，不进入 Vercel；覆盖 30,000 条导入、中文 / 拼音 / 混合查询、年份、分页、输入拒绝、签名会话、动态字段保留和导入失败不切换。
