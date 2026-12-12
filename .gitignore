@@ -34,3 +34,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Offline records and local databases (never commit personal information)
+/data/
+*.db
+*.db-*

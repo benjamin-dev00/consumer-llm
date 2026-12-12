@@ -1,43 +1,25 @@
 {
-  "name": "llm.jimchen.me",
+  "name": "archive-search",
   "version": "1.0.0",
-  "description": "- A separate file to call the LLM, minimal and fast interface - User can set a default model, no default system instructions. User provides the API, enter sends the message, stream the message, no pictures for now, parse the output with `vscode/markdown-it-katex` - User can copy, edit, branch, and delete any previous message by user or bot, and \"retry\" for every previous bot message based on messages before that (use a doubly linked list) - All messages are saved on server Redis and PSQL, one user with one password authentication, message continues if user closes the browser tab, timeout 120s",
-  "main": "index.js",
+  "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "test": "node --test tests/*.test.mjs",
+    "data:generate": "node scripts/generate.mjs",
+    "data:sync": "node --env-file-if-exists=.env.local scripts/sync.mjs"
   },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/jimchen2/llm.jimchen.me.git"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "bugs": {
-    "url": "https://github.com/jimchen2/llm.jimchen.me/issues"
-  },
-  "homepage": "https://github.com/jimchen2/llm.jimchen.me#readme",
   "dependencies": {
-    "@vscode/markdown-it-katex": "^1.1.2",
-    "bootstrap": "^5.3.8",
-    "cookie": "^1.1.1",
-    "darkreader": "^4.9.120",
-    "dotenv": "^17.4.2",
-    "ioredis": "^5.10.1",
-    "markdown-it": "^14.1.1",
-    "next": "^16.2.3",
-    "pg": "^8.20.0",
-    "react": "^19.2.5",
-    "react-bootstrap": "^2.10.10",
-    "react-dom": "^19.2.5",
-    "recordrtc": "^5.6.2",
-    "uuid": "^14.0.1",
-    "ws": "^8.21.0"
+    "@libsql/client": "^0.17.0",
+    "csv-parse": "^7.0.3",
+    "next": "^16.5.1",
+    "pinyin-pro": "^3.28.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "concurrently": "^10.0.3"
+    "prettier": "^3.10.2"
   }
 }
