@@ -5,7 +5,7 @@ import {
   privateHeaders,
   sameOrigin,
 } from "../../../lib/auth.js";
-export const runtime = "edge";
+export const runtime = "nodejs";
 export async function POST(request) {
   if (!sameOrigin(request))
     return Response.json(

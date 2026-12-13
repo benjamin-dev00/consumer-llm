@@ -2,7 +2,7 @@ import { createClient } from "@libsql/client/web";
 import { COOKIE, validSession, privateHeaders } from "../../../lib/auth.js";
 import { parseQuery, queryStatements } from "../../../lib/search.js";
 import { searchDemo } from "../../../lib/demo.js";
-export const runtime = "edge";
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function GET(request) {
   if (!(await validSession(request.cookies.get(COOKIE)?.value)))

@@ -1,6 +1,6 @@
 # 拾档 · 原始表格查询 Demo
 
-Next.js App Router + Edge 查询接口 + Turso HTTP（`@libsql/client/web`）。线上只读，无上传、OCR、业务数据增删改接口。共享密码登录，8 小时 HttpOnly 会话。支持中文、全拼、首字母与常见中拼组合，以及入学年份筛选、每页 20 条和动态字段详情。
+Next.js App Router + Node.js 查询接口 + Turso HTTP（`@libsql/client/web`）。Vercel 函数通过 `vercel.json` 部署到东京（`hnd1`），靠近东京的 Turso 数据库。线上只读，无上传、OCR、业务数据增删改接口。共享密码登录，8 小时 HttpOnly 会话。支持中文、全拼、首字母与常见中拼组合，以及入学年份筛选、每页 20 条和动态字段详情。
 
 ## 本地运行
 
