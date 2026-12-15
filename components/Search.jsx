@@ -1,4 +1,5 @@
 "use client";
+import PilotImage from "./PilotImage.jsx";
 import { useEffect, useRef, useState } from "react";
 export default function Search() {
   const [query, setQuery] = useState({ q: "", year: "", page: 1 }),
@@ -160,7 +161,7 @@ export default function Search() {
                     {Object.entries(r.extra_fields).map(([k, v]) => (
                       <div key={k}>
                         <dt>{k}</dt>
-                        <dd>
+                        <dd style={{ whiteSpace: "pre-wrap" }}>
                           {v === null
                             ? "—"
                             : typeof v === "object"
@@ -170,6 +171,7 @@ export default function Search() {
                       </div>
                     ))}
                   </dl>
+                  {data.pilot && <PilotImage id={r.id} />}
                 </details>
               ))}
             </div>

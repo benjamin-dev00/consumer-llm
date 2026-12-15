@@ -1,3 +1,4 @@
+import { pilotEnabled } from "../../../lib/pilot.js";
 import { createClient } from "@libsql/client/web";
 import { COOKIE, validSession, privateHeaders } from "../../../lib/auth.js";
 import { parseQuery, queryStatements } from "../../../lib/search.js";
@@ -32,7 +33,10 @@ export async function GET(request) {
       url: process.env.TURSO_DATABASE_URL.replace(/^libsql:/, "https:"),
       authToken: process.env.TURSO_AUTH_TOKEN,
     });
-    const [count, result] = await client.batch(queryStatements(query), "read");
+    const [count, result] = await client.batch(
+      queryStatements(query, pilotEnabled()),
+      "read",
+    );
     return Response.json(
       {
         total: Number(count.rows[0].total),
@@ -43,6 +47,7 @@ export async function GET(request) {
         page: query.page,
         pageSize: query.pageSize,
         demo: false,
+        pilot: pilotEnabled(),
       },
       { headers: privateHeaders },
     );
