@@ -84,8 +84,8 @@ if (process.argv[2] === "--publish") {
     APP_PASSWORD: crypto.randomUUID(),
     R2_ACCOUNT_ID: "0".repeat(32),
     R2_BUCKET: "test",
-    R2_ACCESS_KEY_ID: "test",
-    R2_SECRET_ACCESS_KEY: "test",
+    R2_ACCESS_KEY_ID: "a".repeat(32),
+    R2_SECRET_ACCESS_KEY: "b".repeat(64),
   });
   const token = await issueSession();
   const fetchImage = (id, value) =>

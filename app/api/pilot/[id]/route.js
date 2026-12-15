@@ -40,9 +40,11 @@ export async function GET(request, { params }) {
   } catch (e) {
     return fail(
       502,
-      e.message === "R2 config"
-        ? "Storage configuration"
-        : "Storage request failed",
+      ["Access ID format", "Secret format"].includes(e.message)
+        ? e.message
+        : e.message === "R2 config"
+          ? "Storage configuration"
+          : "Storage request failed",
     );
   }
 }
